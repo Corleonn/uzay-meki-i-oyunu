@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>IMU Uzay Yarışı</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#000;font-family:'Orbitron',monospace;color:#fff}
+canvas#c{display:block;position:fixed;top:0;left:0}
+#cp, #end-panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(5,5,20,.92);backdrop-filter:blur(30px);border:1px solid rgba(100,180,255,.15);border-radius:24px;padding:50px 60px;text-align:center;z-index:1000}
+#cp h1, #end-panel h1{font-size:28px;font-weight:900;background:linear-gradient(135deg,#64b5f6,#e040fb,#ff6d00);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px}
+#cp p, #end-panel p{color:rgba(255,255,255,.6);margin-bottom:24px;font-size:14px}
+.b{display:inline-block;padding:14px 32px;border:none;border-radius:12px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;margin:6px;transition:transform .2s}
+.b:hover{transform:scale(1.05)}
+.b1{background:linear-gradient(135deg,#7c4dff,#e040fb);color:#fff;box-shadow:0 4px 25px rgba(124,77,255,.5)}
+.b2{background:rgba(255,255,255,.07);color:#aaa;border:1px solid rgba(255,255,255,.1)}
+#hud{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10;display:none}
+.ht{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:rgba(5,5,20,.55);backdrop-filter:blur(10px);border:1px solid rgba(100,180,255,.1);border-radius:12px;padding:8px 28px;font-size:11px;display:flex;gap:20px;align-items:center}
+.gp{position:absolute;background:rgba(5,5,20,.6);backdrop-filter:blur(10px);border:1px solid rgba(100,180,255,.08);border-radius:14px;padding:18px}
+.gp.l{left:14px;top:50%;transform:translateY(-50%)}
+.gl{font-size:9px;color:rgba(255,255,255,.35);letter-spacing:2px;margin-bottom:2px}
+.gv{font-size:22px;font-weight:700;margin-bottom:12px}
+.sp{position:absolute;top:14px;right:14px;background:rgba(5,5,20,.6);backdrop-filter:blur(10px);border:1px solid rgba(100,180,255,.08);border-radius:14px;padding:14px 22px}
+.sp .v{font-size:20px;font-weight:900;color:#e040fb}
+.cm{position:absolute;top:30%;left:50%;transform:translate(-50%,-50%);font-size:32px;font-weight:900;color:#4caf50;text-shadow:0 0 40px rgba(76,175,80,.6);opacity:0;transition:opacity .3s}
+.cm.s{opacity:1}
+#hf{position:fixed;top:0;left:0;width:100%;height:100%;background:radial-gradient(circle,rgba(255,0,0,.3),transparent);opacity:0;transition:opacity .15s;pointer-events:none;z-index:9}
+#hf.s{opacity:1}
+#hw{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:150px;height:150px;border-radius:50%;overflow:hidden;border:2px solid rgba(100,180,255,.15)}
+#end-panel{display:none;}
+</style>
+</head>
+<body>
+<div id="cp">
+<h1>🚀 GÜNEŞ SİSTEMİ YARIŞI</h1>
+<p>İleri eğerek lazer at · Meteorları patlat · 5000 Puana Ulaş</p>
+<button class="b b1" onclick="connectSerial()">🔌 Seri Port Bağlan</button><br>
+<button class="b b2" onclick="startDemo()">🎮 Demo (Fare)</button>
+</div>
+
+<div id="end-panel">
+<h1 id="endTitle">GÖREV TAMAMLANDI!</h1>
+<p>Skor: <span id="endSc" style="color:#e040fb;font-weight:700">0</span> / 5000</p>
+<p>Yok Edilen Meteor: <span id="endMet" style="color:#64b5f6;font-weight:700">0</span></p>
+<p>Alınan Hasar Yüzdesi: %<span id="endDam" style="color:#ff6d00;font-weight:700">0</span></p>
+<button class="b b1" onclick="location.reload()">TEKRAR OYNA</button>
+</div>
+
+<div id="hud">
+<div class="ht"><span id="dot" style="width:8px;height:8px;border-radius:50%;background:#4caf50;box-shadow:0 0 8px #4caf50"></span><span id="st">BAĞLI</span><span style="color:rgba(255,255,255,.2)">|</span><span id="fp">60</span></div>
+<div class="gp l">
+<div class="gl">ROLL</div><div class="gv" style="color:#64b5f6" id="rv">0°</div>
+<div class="gl">PITCH</div><div class="gv" style="color:#81c784" id="pv">0°</div>
+<div class="gl">YAW</div><div class="gv" style="color:#e040fb" id="yv">0°</div>
+</div>
+<div class="sp">
+<div class="gl">HEDEF</div><div class="v" id="tg">Merkür</div>
+<div class="gl" style="margin-top:8px">SKOR</div><div class="v" id="sc">0</div>
+<div class="gl" style="margin-top:8px">SİLAH</div><div class="v" id="wpn" style="font-size:14px; color:#00ffff">Lazer</div>
+<div class="gl" style="margin-top:8px">HASAR</div>
+<div style="background:rgba(255,255,255,.1);border-radius:6px;height:8px;margin-top:4px;overflow:hidden"><div id="hp" style="height:100%;width:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);border-radius:6px;transition:width .3s"></div></div>
+</div>
+<div class="cm" id="cm">✓ CHECKPOINT!</div>
+<div id="hw"><canvas id="hc" width="150" height="150"></canvas></div>
+<button id="calBtn" onclick="calibrate()" style="position:absolute; bottom:20px; right:20px; padding:10px 20px; font-size:12px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.3); color:#fff; border-radius:8px; cursor:pointer; font-family:'Orbitron',monospace; transition:all 0.2s; pointer-events:auto;" onmouseover="this.style.background='rgba(255,255,255,0.3)'" onmouseout="this.style.background='rgba(255,255,255,0.1)'">🎯 KALİBRE ET</button>
+</div>
+<div id="hf"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let tR=0,tP=0,tY=0,cR=0,cP=0,cY=0,score=0,cpI=0,hp=100;
+let rawR=0,rawP=0,rawY=0,offR=0,offP=0,offY=0;
+let calibFrames=0, sumR=0, sumP=0, sumY=0;
+let scene,cam,ren,ship,eng1,eng2,meteors=[],cps=[],stars,lasers=[],explosions=[],powerups=[];
+let gameActive=false, gameOver=false, metDest=0, dmgTaken=0, lastShoot=0, rocketAmmo=0;
+const clk=new THREE.Clock(),SPD=100,LANE=80;
+const PLANETS=[
+{name:'Merkür',color:0xb0a090,size:4,ring:false},
+{name:'Venüs',color:0xe8c06a,size:6,ring:false},
+{name:'Dünya',color:0x2266cc,size:7,ring:false},
+{name:'Mars',color:0xcc4422,size:5,ring:false},
+{name:'Jüpiter',color:0xccaa77,size:18,ring:false},
+{name:'Satürn',color:0xddcc88,size:15,ring:true},
+{name:'Uranüs',color:0x66ccdd,size:11,ring:true},
+{name:'Neptün',color:0x3355cc,size:10,ring:false}
+];
+
+function init(){
+scene=new THREE.Scene();
+cam=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,12000);
+cam.position.set(0,6,22);
+ren=new THREE.WebGLRenderer({antialias:true});
+ren.setSize(innerWidth,innerHeight);
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ren.toneMapping=THREE.ACESFilmicToneMapping;
+ren.domElement.id='c';
+document.body.prepend(ren.domElement);
+
+scene.add(new THREE.AmbientLight(0x334466,.7));
+const sun=new THREE.DirectionalLight(0xffeedd,1.5);sun.position.set(50,80,-30);scene.add(sun);
+scene.add(new THREE.PointLight(0x7c4dff,2,150));
+
+// Stars
+const sg=new THREE.BufferGeometry(),N=10000,sp=new Float32Array(N*3),sc=new Float32Array(N*3);
+for(let i=0;i<N;i++){
+  sp[i*3]=(Math.random()-.5)*5000; sp[i*3+1]=(Math.random()-.5)*5000; sp[i*3+2]=(Math.random()-.5)*5000;
+  let cl=new THREE.Color().setHSL(Math.random(),.8,.5+Math.random()*.5);
+  sc[i*3]=cl.r; sc[i*3+1]=cl.g; sc[i*3+2]=cl.b;
+}
+sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+sg.setAttribute('color',new THREE.BufferAttribute(sc,3));
+stars=new THREE.Points(sg,new THREE.PointsMaterial({size:2.0,vertexColors:true,transparent:true,opacity:.9}));
+scene.add(stars);
+
+// Sun glow
+const sunMesh=new THREE.Mesh(new THREE.SphereGeometry(30,32,32),new THREE.MeshBasicMaterial({color:0xffcc00}));
+sunMesh.position.set(200,100,-3500);scene.add(sunMesh);
+const sunGlow=new THREE.PointLight(0xffcc00,3,5000);sunGlow.position.copy(sunMesh.position);scene.add(sunGlow);
+
+buildShip();
+spawnPlanets();
+for(let i=0;i<40;i++)spawnMeteor(-150-Math.random()*2500);
+for(let i=0;i<3;i++)spawnPowerup(-1000-Math.random()*2000);
+
+window.addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+}
+
+function buildShip(){
+ship=new THREE.Group();
+const sm=new THREE.Group();
+const bm=new THREE.MeshStandardMaterial({color:0xdddddd,metalness:.7,roughness:.25});
+const dm=new THREE.MeshStandardMaterial({color:0x222233,metalness:.8,roughness:.2});
+const am=new THREE.MeshStandardMaterial({color:0x1a237e,metalness:.5,roughness:.3});
+const gm=new THREE.MeshPhysicalMaterial({color:0x44aaff,metalness:.9,roughness:0,transmission:0.9,transparent:true});
+
+const f1=new THREE.Mesh(new THREE.CylinderGeometry(.5,.6,5,16),bm);
+f1.rotation.z=Math.PI/2;sm.add(f1);
+const nose=new THREE.Mesh(new THREE.ConeGeometry(.5,3.5,16),bm);
+nose.rotation.z=-Math.PI/2;nose.position.x=4.25;sm.add(nose);
+
+// CapsuleGeometry r128'de olmadigi icin SphereGeometry'yi esneterek kapsul yaptik
+const cw=new THREE.Mesh(new THREE.SphereGeometry(.45, 16, 16),gm);
+cw.scale.x = 1.8;
+cw.position.set(2, .45, 0);sm.add(cw);
+
+for(let s of[-1,1]){
+  const wg=new THREE.BoxGeometry(3.5,.1,2.5);
+  const w=new THREE.Mesh(wg,bm);
+  w.position.set(-1.5, 0, s*1.5);
+  w.rotation.y = s * 0.4;
+  sm.add(w);
+  const wt = new THREE.Mesh(new THREE.BoxGeometry(1.5, .08, 1), am);
+  wt.position.set(-2.5, .2, s*3);
+  wt.rotation.y = s * 0.4;
+  wt.rotation.x = s * 0.2;
+  sm.add(wt);
+  
+  const nc=s>0?0x00ff66:0xff2244;
+  const mesh=new THREE.Mesh(new THREE.SphereGeometry(.1,6,6),new THREE.MeshBasicMaterial({color:nc}));
+  mesh.position.set(-2.5,.3,s*3.5);sm.add(mesh);
+}
+
+for(let s of[-1,1]){
+  const ep=new THREE.Mesh(new THREE.CylinderGeometry(.35,.4,2,12),dm);
+  ep.rotation.z=Math.PI/2;ep.position.set(-2.5,-.1,s*1.2);sm.add(ep);
+  const eg=new THREE.Mesh(new THREE.ConeGeometry(.35,4,8),new THREE.MeshBasicMaterial({color:0x00ffff,transparent:true,opacity:.5, blending: THREE.AdditiveBlending}));
+  eg.rotation.z=Math.PI/2;eg.position.set(-4.5,-.1,s*1.2);sm.add(eg);
+  if(s==1)eng1=eg;else eng2=eg;
+}
+const me=new THREE.Mesh(new THREE.ConeGeometry(.45,4,8),new THREE.MeshBasicMaterial({color:0x7c4dff,transparent:true,opacity:.35}));
+me.rotation.z=Math.PI/2;me.position.set(-5.5,0,0);sm.add(me);
+
+sm.rotation.y = Math.PI/2;
+ship.add(sm);
+scene.add(ship);
+}
+
+function spawnPlanets(){
+for(let i=0;i<PLANETS.length;i++){
+  const p=PLANETS[i],g=new THREE.Group();
+  const pm=new THREE.MeshStandardMaterial({color:p.color,roughness:.8,metalness:.1});
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(p.size,32,32),pm));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(p.size*1.15,24,24),new THREE.MeshBasicMaterial({color:p.color,transparent:true,opacity:.06})));
+  const rg=new THREE.Mesh(new THREE.TorusGeometry(p.size+4,.25,8,64),new THREE.MeshBasicMaterial({color:0x00ff88,transparent:true,opacity:.5}));
+  rg.rotation.x=Math.PI/2;g.add(rg);
+  if(p.ring){
+    const sr=new THREE.Mesh(new THREE.RingGeometry(p.size+2,p.size+5,64),new THREE.MeshBasicMaterial({color:0xccbb88,side:THREE.DoubleSide,transparent:true,opacity:.4}));
+    sr.rotation.x=Math.PI/2.5;g.add(sr);
+  }
+  g.position.set((Math.random()-.5)*LANE,(Math.random()-.5)*25,-(i+1)*450);
+  g.userData={hit:false,size:p.size+4,name:p.name};
+  scene.add(g);cps.push(g);
+}
+}
+
+function spawnMeteor(z){
+const sz=.8+Math.random()*2.5;
+const geo=new THREE.DodecahedronGeometry(sz,1);
+const p=geo.attributes.position;
+for(let i=0;i<p.count;i++)p.setXYZ(i,p.getX(i)*(.7+Math.random()*.6),p.getY(i)*(.7+Math.random()*.6),p.getZ(i)*(.7+Math.random()*.6));
+geo.computeVertexNormals();
+const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:new THREE.Color().setHSL(.06,0.3,.1+Math.random()*.2),emissive:0x331100,roughness:.95,metalness:.3,flatShading:true}));
+let sx=(Math.random()-.5)*LANE; let sy=(Math.random()-.5)*30 + 2;
+if(gameActive && ship && Math.random()>0.4){
+  sx = ship.position.x + (Math.random()-.5)*20;
+  sy = ship.position.y + (Math.random()-.5)*12;
+}
+m.position.set(sx,sy,z||(-800-Math.random()*800));
+m.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
+m.userData={spd:80+Math.random()*80,rs:new THREE.Vector3(Math.random()*2,Math.random()*2,Math.random()*2),sz:sz};
+scene.add(m);meteors.push(m);
+}
+
+function spawnPowerup(z) {
+  const g = new THREE.OctahedronGeometry(1.5, 0);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: 0xffaa00, wireframe: true}));
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), new THREE.MeshBasicMaterial({color: 0xff0000}));
+  m.add(core);
+  let sx=(Math.random()-.5)*LANE; let sy=(Math.random()-.5)*30 + 2;
+  if(ship) { sx = ship.position.x + (Math.random()-.5)*15; sy = ship.position.y + (Math.random()-.5)*10; }
+  m.position.set(sx, sy, z || (-1500 - Math.random() * 1500));
+  m.userData = {spd: 60, rs: new THREE.Vector3(Math.random()*4, Math.random()*4, Math.random()*4)};
+  scene.add(m); powerups.push(m);
+}
+function updateWpn() {
+  const w = document.getElementById('wpn');
+  if(!w) return;
+  if(rocketAmmo > 0) { w.textContent = 'ROKET ('+rocketAmmo+')'; w.style.color = '#ff5500'; }
+  else { w.textContent = 'Lazer'; w.style.color = '#00ffff'; }
+}
+
+function shoot(){
+if(!gameActive)return;
+const isR = rocketAmmo > 0;
+if(isR) { rocketAmmo--; updateWpn(); }
+for(let s of[-1,1]){
+  const lg=new THREE.Mesh(
+    isR ? new THREE.CylinderGeometry(.3,.3,6,8) : new THREE.CylinderGeometry(.15,.15,4,8),
+    new THREE.MeshBasicMaterial({color: isR ? 0xff3300 : 0x00ffff})
+  );
+  lg.rotation.x=Math.PI/2;
+  lg.position.copy(ship.position);
+  lg.position.x+=s*(isR ? 3 : 2);
+  lg.userData = { isR: isR };
+  scene.add(lg);lasers.push(lg);
+}
+}
+
+function createExplosion(pos){
+const g=new THREE.BufferGeometry(),cnt=35,pArr=new Float32Array(cnt*3);
+for(let i=0;i<cnt*3;i++)pArr[i]=(Math.random()-.5)*6;
+g.setAttribute('position',new THREE.BufferAttribute(pArr,3));
+const exp=new THREE.Points(g,new THREE.PointsMaterial({color:0xff3300,size:2.5,transparent:true}));
+exp.position.copy(pos);exp.userData={age:0};
+scene.add(exp);explosions.push(exp);
+}
+
+async function connectSerial(){
+if(!('serial' in navigator)){alert('Chrome/Edge gerekli');return}
+try{
+const port=await navigator.serial.requestPort();await port.open({baudRate:115200});
+go('BAĞLI','#4caf50');
+const r=port.readable.getReader(),d=new TextDecoder();let buf='';
+try {
+  while(true){const{value,done}=await r.read();if(done)break;buf+=d.decode(value,{stream:true});
+  const ls=buf.split('\n');buf=ls.pop();
+  for(const l of ls){
+    const p=l.trim().split(',');
+    if(p.length===3){
+      const a=parseFloat(p[0]),b=parseFloat(p[1]),c=parseFloat(p[2]);
+      if(!isNaN(a)){
+        rawR=a;rawP=b;rawY=c; 
+        if(calibFrames > 0){
+          sumR+=a; sumP+=b; sumY+=c; calibFrames--;
+          let pct = Math.floor(((150 - calibFrames) / 150) * 100);
+          document.getElementById('calBtn').textContent=`AYARLANIYOR... %${pct}`;
+          if(calibFrames===0){
+            offR=sumR/150; offP=sumP/150; offY=sumY/150;
+            cR=0; cP=0; cY=0; tR=0; tP=0; tY=0;
+            document.getElementById('calBtn').textContent='🎯 KALİBRE ET';
+            document.getElementById('calBtn').style.background='rgba(255,255,255,0.1)';
+          }
+          continue;
+        }
+        let dR=rawR-offR, dP=rawP-offP;
+        // Açıyı -180 ile 180 arasına normalize et ve maksimum 45 dereceyle sınırla (ters dönmesini/çıldırmasını engeller)
+        dR = Math.max(-45, Math.min(45, ((dR + 540) % 360) - 180));
+        dP = Math.max(-45, Math.min(45, ((dP + 540) % 360) - 180));
+        // Deadzone: Titremeyi tamamen yok et
+        if(Math.abs(dR)<3.5) dR=0; if(Math.abs(dP)<3.5) dP=0;
+        tR=dR; tP=dP; tY=0; // MPU6050 Yaw drift (yamulma) yaptığı için tamamen iptal edildi
+      }
+    }
+  }
+  }
+} catch(e) { console.log('Serial error:', e); }
+finally { r.releaseLock(); showConnect(); }
+}catch(e){alert(e.message)}
+}
+
+function showConnect(){
+  document.getElementById('hud').style.display='none';
+  document.getElementById('end-panel').style.display='none';
+  document.getElementById('cp').style.display='block';
+  gameActive=false;
+  rocketAmmo=0; updateWpn();
+}
+
+function startDemo(){
+go('DEMO','#ff9800');
+document.addEventListener('mousemove',e=>{tR=(e.clientX/innerWidth-.5)*90;tP=(e.clientY/innerHeight-.5)*-60});
+document.addEventListener('mousedown',shoot);
+}
+
+function go(t,c){document.getElementById('cp').style.display='none';document.getElementById('hud').style.display='block';document.getElementById('st').textContent=t;document.getElementById('dot').style.background=c;document.getElementById('dot').style.boxShadow='0 0 8px '+c;gameActive=true;document.getElementById('hud').style.pointerEvents='none';document.getElementById('calBtn').style.pointerEvents='auto';}
+
+function calibrate(){
+  calibFrames=150; sumR=0; sumP=0; sumY=0;
+  document.getElementById('calBtn').textContent='AYARLANIYOR... %0';
+  document.getElementById('calBtn').style.background='rgba(255,152,0,0.5)';
+}
+
+function drawH(r,p){
+const c=document.getElementById('hc'),x=c.getContext('2d'),w=c.width,h=c.height,cx=w/2,cy=h/2,R=w/2;
+x.clearRect(0,0,w,h);x.save();x.beginPath();x.arc(cx,cy,R-2,0,Math.PI*2);x.clip();
+x.save();x.translate(cx,cy);x.rotate(-r*Math.PI/180);const pp=p*1.2;
+x.fillStyle='#0a0a2a';x.fillRect(-R*2,-R*2+pp,R*4,R*2);
+x.fillStyle='#1a0520';x.fillRect(-R*2,pp,R*4,R*2);
+x.strokeStyle='rgba(124,77,255,.6)';x.lineWidth=1.5;x.beginPath();x.moveTo(-R*2,pp);x.lineTo(R*2,pp);x.stroke();
+x.restore();
+x.strokeStyle='#e040fb';x.lineWidth=2;
+x.beginPath();x.moveTo(cx-28,cy);x.lineTo(cx-10,cy);x.lineTo(cx-7,cy+5);x.stroke();
+x.beginPath();x.moveTo(cx+28,cy);x.lineTo(cx+10,cy);x.lineTo(cx+7,cy+5);x.stroke();
+x.beginPath();x.arc(cx,cy,3,0,Math.PI*2);x.stroke();
+x.strokeStyle='rgba(124,77,255,.2)';x.lineWidth=2;x.beginPath();x.arc(cx,cy,R-2,0,Math.PI*2);x.stroke();
+x.restore();
+}
+
+function updateHp(){
+document.getElementById('hp').style.width=Math.max(hp,0)+'%';
+if(hp<=30)document.getElementById('hp').style.background='linear-gradient(90deg,#f44336,#ff9800)';
+else document.getElementById('hp').style.background='linear-gradient(90deg,#4caf50,#8bc34a)';
+}
+
+let fc=0,lt=performance.now();
+function animate(){
+requestAnimationFrame(animate);
+const dt=Math.min(clk.getDelta(),0.1),now=performance.now();
+
+cR+=(tR-cR)*.1;cP+=(tP-cP)*.1;cY+=(tY-cY)*.1;
+
+if(ship){
+ship.rotation.z=-cR*Math.PI/180*.55; // Görsel yatmayı yumuşat
+ship.rotation.x=cP*Math.PI/180*.45; // Görsel eğilmeyi yumuşat
+ship.rotation.y=0; // Yamulmayı (Yaw) SIFIRLA
+// Limit movement so ship stays on screen comfortably
+ship.position.x=Math.max(-16, Math.min(16, cR*.38));
+ship.position.y=Math.max(-7, Math.min(7, cP*.25)) + 2;
+}
+
+if(eng1){const s=.8+Math.sin(now*.012)*.3;eng1.scale.x=s;eng2.scale.x=s;eng1.material.opacity=.35+Math.sin(now*.01)*.15;eng2.material.opacity=eng1.material.opacity}
+
+// Auto Shoot IMU (ileri veya geri egildiğinde)
+if(gameActive && Math.abs(cP) > 15 && now - lastShoot > 300) { shoot(); lastShoot = now; }
+
+// Lasers & Powerups
+if(!gameOver){
+for(let i=lasers.length-1;i>=0;i--){
+  const l = lasers[i];
+  l.position.z -= (l.userData.isR ? 250 : 400)*dt;
+  if(l.position.z < -1200){ scene.remove(l); lasers.splice(i,1); continue; }
+  let hit = false;
+  for(let j=meteors.length-1;j>=0;j--){
+    if(l.position.distanceTo(meteors[j].position) < meteors[j].userData.sz+(l.userData.isR ? 5 : 2.5)){
+      hit = true;
+      if (l.userData.isR) {
+        let ep = meteors[j].position.clone();
+        let toR = [];
+        for(let k=0; k<meteors.length; k++) if(meteors[k].position.distanceTo(ep) < 25) toR.push(meteors[k]);
+        for(let rm of toR) {
+          createExplosion(rm.position);
+          scene.remove(rm);
+          let idx = meteors.indexOf(rm);
+          if(idx > -1) meteors.splice(idx, 1);
+          spawnMeteor(-400-Math.random()*500);
+          metDest++; score += 20;
+        }
+      } else {
+        createExplosion(meteors[j].position);
+        scene.remove(meteors[j]); meteors.splice(j,1);
+        spawnMeteor(-300-Math.random()*500);
+        metDest++; score += 20; 
+      }
+      break;
+    }
+  }
+  if(hit){ scene.remove(l); lasers.splice(i,1); }
+}
+
+for(let i=powerups.length-1;i>=0;i--){
+  const p=powerups[i];
+  p.position.z+=p.userData.spd*dt;
+  p.rotation.x+=p.userData.rs.x*dt; p.rotation.y+=p.userData.rs.y*dt;
+  if(gameActive && ship && p.position.distanceTo(ship.position)<5.0){
+    rocketAmmo += 15; updateWpn();
+    scene.remove(p); powerups.splice(i,1);
+    spawnPowerup(-1500-Math.random()*2000);
+    const msg=document.getElementById('cm');msg.textContent='ROKET ALINDI!';msg.style.color='#ff3300';msg.classList.add('s');setTimeout(()=>msg.classList.remove('s'),1500);
+    setTimeout(()=>msg.style.color='#4caf50', 1500);
+    continue;
+  }
+  if(p.position.z>60){scene.remove(p);powerups.splice(i,1);spawnPowerup(-1500-Math.random()*2000);}
+}
+}
+
+// Explosions
+for(let i=explosions.length-1;i>=0;i--){
+  explosions[i].userData.age += dt*1.5;
+  explosions[i].scale.addScalar(dt*8);
+  explosions[i].material.opacity = 1 - explosions[i].userData.age;
+  if(explosions[i].userData.age > 1){ scene.remove(explosions[i]); explosions.splice(i,1); }
+}
+
+// Meteors
+if(!gameOver){
+for(let i=meteors.length-1;i>=0;i--){
+const m=meteors[i];
+m.position.z+=m.userData.spd*dt;
+m.rotation.x+=m.userData.rs.x*dt;m.rotation.y+=m.userData.rs.y*dt;
+if(gameActive && ship && m.position.distanceTo(ship.position)<m.userData.sz+3.5){
+hp-=20; dmgTaken+=20; updateHp();
+scene.remove(m);meteors.splice(i,1);spawnMeteor(-200-Math.random()*500);
+if(hp <= 0) {
+  createExplosion(ship.position);
+  for(let k=0; k<8; k++) createExplosion(new THREE.Vector3(ship.position.x+(Math.random()-.5)*6, ship.position.y+(Math.random()-.5)*6, ship.position.z));
+  scene.remove(ship); ship=null;
+  gameActive=false; gameOver=true;
+  document.getElementById('hud').style.display='none';
+  document.getElementById('end-panel').style.display='block';
+  document.getElementById('endTitle').textContent = "GEMİ PARÇALANDI!";
+  document.getElementById('endTitle').style.background = "linear-gradient(135deg,#ff1744,#d50000)";
+  document.getElementById('endSc').textContent = score;
+  document.getElementById('endMet').textContent = metDest;
+  document.getElementById('endDam').textContent = 100;
+} else {
+  document.getElementById('hf').classList.add('s');setTimeout(()=>document.getElementById('hf').classList.remove('s'),150);
+  score=Math.max(0,score-50);
+}
+continue;
+}
+if(m.position.z>60){scene.remove(m);meteors.splice(i,1);spawnMeteor(-200-Math.random()*500);score+=10}
+}
+}
+
+// Checkpoints
+if(!gameOver){
+for(const c of cps){
+c.position.z+=SPD*dt;
+c.children[2].rotation.z+=dt*.4;
+if(gameActive && !c.userData.hit&&ship){
+if(c.position.distanceTo(ship.position)<c.userData.size+10){
+c.userData.hit=true;cpI++;score+=500;
+c.children[2].material.color.setHex(0xffd700);
+const msg=document.getElementById('cm');msg.textContent='✓ '+c.userData.name.toUpperCase();msg.classList.add('s');setTimeout(()=>msg.classList.remove('s'),1500);
+hp=Math.min(100,hp+20);updateHp();
+document.getElementById('tg').textContent=PLANETS[cpI%PLANETS.length].name;
+}}
+// Loop planets infinitely
+if(c.position.z>100){
+  c.position.z -= PLANETS.length*450;
+  c.position.x = (Math.random()-.5)*LANE;
+  c.position.y = (Math.random()-.5)*25;
+  c.userData.hit = false;
+  c.children[2].material.color.setHex(0x00ff88);
+}
+}
+}
+
+if(stars && !gameOver){const a=stars.geometry.attributes.position.array;for(let i=2;i<a.length;i+=3){a[i]+=SPD*dt*.25;if(a[i]>2500)a[i]=-2500}stars.geometry.attributes.position.needsUpdate=true}
+
+if(ship){
+cam.position.x+=(ship.position.x*.3-cam.position.x)*.05;
+cam.position.y+=(ship.position.y+5-cam.position.y)*.05;
+cam.lookAt(ship.position.x*.5,ship.position.y,ship.position.z-15);
+}
+
+ren.render(scene,cam);
+
+if(gameActive) {
+  document.getElementById('rv').textContent=cR.toFixed(1)+'°';
+  document.getElementById('pv').textContent=cP.toFixed(1)+'°';
+  document.getElementById('yv').textContent=cY.toFixed(1)+'°';
+  document.getElementById('sc').textContent=score;
+  drawH(cR,cP);
+}
+
+// Check win condition
+if(gameActive && score >= 5000){
+  gameActive = false;
+  gameOver = true;
+  document.getElementById('hud').style.display='none';
+  document.getElementById('end-panel').style.display='block';
+  document.getElementById('endTitle').textContent = "GÖREV TAMAMLANDI!";
+  document.getElementById('endTitle').style.background = "linear-gradient(135deg,#64b5f6,#e040fb,#ff6d00)";
+  document.getElementById('endSc').textContent = score;
+  document.getElementById('endMet').textContent = metDest;
+  document.getElementById('endDam').textContent = dmgTaken;
+}
+
+fc++;if(now-lt>=1000){document.getElementById('fp').textContent=fc+' FPS';fc=0;lt=now}
+}
+init();animate();
+</script>
+</body>
+</html>
